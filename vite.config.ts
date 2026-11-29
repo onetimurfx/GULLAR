@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
-export default defineConfig({
+// GitHub Pages: https://onetimurfx.github.io/GULLAR/ — build /GULLAR/ ostida, dev esa ildizda ishlaydi.
+export default defineConfig(({ command }) => ({
   plugins: [react()],
-  base: './',
-});
+  base: command === 'build' ? '/GULLAR/' : '/',
+}));
