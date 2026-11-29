@@ -114,6 +114,11 @@ button {
   box-shadow: none;
 }
 
+.btn-danger {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
 .btn-block {
   width: 100%;
 }
@@ -216,6 +221,8 @@ button {
   margin: 0 auto;
   padding: 16px 16px 110px;
   display: grid;
+  /* minmax(0, 1fr): ichki kontent (chips, banner) ustunni ekrandan kengaytirib yubormasin */
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-content: start;
   min-height: 100vh;
@@ -894,9 +901,26 @@ button {
   animation: rise 0.3s var(--ease);
 }
 
+/*
+ * Bir ustunli grid konteynerlar: ichidagi input yoki grid o'z kengligi bilan ustunni
+ * ekrandan kengaytirib yubormasligi uchun (tor ekranlarda gorizontal overflow sababi edi).
+ */
+.admin-main,
+.panel,
+.summary,
+.rows,
+.cart-list,
+.preview,
+.modal,
+.stat,
+.product-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 @media (max-width: 820px) {
   .admin {
-    grid-template-columns: 1fr;
+    /* 1fr emas: gorizontal skrollli menyu ustunni ekrandan kengaytirib yuborardi */
+    grid-template-columns: minmax(0, 1fr);
     padding: 12px;
   }
 
@@ -924,5 +948,513 @@ button {
   * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- DEMO kengaytma: rasm, lentalar, formalar ---------- */
+
+.brand-logo {
+  overflow: hidden;
+  flex: none;
+}
+
+.brand-logo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.truncate {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-art {
+  overflow: hidden;
+  padding: 0;
+  width: 100%;
+  background: var(--accent-gradient);
+  background-blend-mode: soft-light;
+}
+
+.art-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s var(--ease);
+}
+
+.product-card:hover .art-img {
+  transform: scale(1.06);
+}
+
+.art-fallback {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 30% 20%, var(--surface-strong), var(--accent-soft));
+  filter: drop-shadow(0 6px 14px var(--shadow));
+}
+
+.product-card.is-out .product-art {
+  filter: grayscale(0.7);
+  opacity: 0.75;
+}
+
+.out-tag {
+  position: absolute;
+  inset: auto 8px 8px auto;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--overlay);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+  backdrop-filter: blur(var(--blur));
+}
+
+.add-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.badge.ok::before,
+.badge.bad::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.badge.bad::before {
+  background: var(--danger);
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Harakatlanuvchi lentalar */
+.rail-section {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rail {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 4px 16px 14px;
+  margin: 0 -16px;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x pan-y;
+  mask-image: linear-gradient(90deg, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+}
+
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rail-item {
+  flex: 0 0 156px;
+  min-width: 0;
+}
+
+.rail-item .product-card {
+  height: 100%;
+}
+
+.rail-item .product-art {
+  aspect-ratio: 1 / 1;
+}
+
+@media (min-width: 560px) {
+  .rail-item {
+    flex-basis: 190px;
+  }
+}
+
+.btn-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.btn-pair .btn {
+  padding-inline: 10px;
+}
+
+/* Modal */
+.modal {
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal-art {
+  position: relative;
+  overflow: hidden;
+  font-size: 96px;
+}
+
+.modal-art .art-img {
+  position: absolute;
+}
+
+.modal-art .badge.art-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+}
+
+.modal h2 {
+  padding-right: 44px;
+}
+
+.co-items {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  border: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+
+/* Formalar */
+.form-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+.form-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.form-photo {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.field-label {
+  min-width: 0;
+}
+
+.field-label .field {
+  color: var(--text);
+}
+
+.field textarea,
+.field select {
+  flex: 1;
+  min-width: 0;
+  background: none;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  resize: none;
+  font: inherit;
+}
+
+.field:has(textarea) {
+  height: auto;
+  padding: 10px 16px;
+  border-radius: var(--radius-md);
+}
+
+.field.select {
+  height: 44px;
+}
+
+.field.select select option {
+  color: #111;
+}
+
+.field.mini {
+  width: 84px;
+  height: 40px;
+  padding: 0 12px;
+  gap: 4px;
+  flex: none;
+}
+
+.field.mini input {
+  text-align: right;
+}
+
+.err {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.add-promo {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.row-thumb {
+  position: relative;
+  display: block;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--accent-soft);
+  font-size: 26px;
+}
+
+.row-thumb.big {
+  width: 84px;
+  height: 84px;
+  font-size: 42px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.row-main > div {
+  min-width: 0;
+}
+
+.switch.compact {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+
+/* Buyurtmalar */
+.order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.order-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+}
+
+.order-body {
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  font-size: 14px;
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-actions .field {
+  flex: 1;
+}
+
+.order-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 14px;
+}
+
+/* Statistika */
+.bars {
+  display: grid;
+  gap: 10px;
+}
+
+.bar-row {
+  display: grid;
+  grid-template-columns: minmax(70px, 1.1fr) minmax(0, 1.4fr) 34px;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.bar {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--input-bg);
+  overflow: hidden;
+}
+
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-gradient);
+}
+
+.bar-row b {
+  text-align: right;
+  color: var(--accent-ink);
+}
+
+.rail-section,
+.order-row,
+.form-col,
+.order-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .art-img {
+    transition: none;
+  }
+}
+
+.price,
+.old-price {
+  white-space: nowrap;
+}
+
+.rail-item {
+  flex-basis: 172px;
+}
+
+.rail-item .price {
+  font-size: 14px;
+}
+
+.rail-item .product-card {
+  padding: 10px;
+}
+
+.rail-item .add-btn {
+  width: 32px;
+  height: 32px;
+}
+
+.grid .price,
+.grid .old-price {
+  white-space: normal;
+}
+
+.grid .price-row > div {
+  min-width: 0;
+}
+
+/* Mahsulot fotosi: kvadrat ko'rinish (modal) */
+.modal-art {
+  height: auto;
+  aspect-ratio: 1 / 1;
+  max-height: 46dvh;
+  width: 100%;
+}
+
+.product-card .product-art .art-img {
+  object-position: center 40%;
+}
+
+.modal .modal-close {
+  z-index: 3;
+}
+
+/* Admin: uzun nomlar 2 qatorgacha ko'rsatiladi */
+.clamp2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  line-clamp: 2;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+/* Bo'limlar o'ziga xos ko'rinishi */
+.rail[data-variant='bouquets'] .rail-item {
+  flex-basis: 196px;
+}
+
+.rail[data-variant='bouquets'] .product-art {
+  aspect-ratio: 4 / 5;
+}
+
+.rail[data-variant='best'] .product-card .badge {
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+  min-width: 32px;
+  text-align: center;
+}
+
+.rail[data-variant='special'] .product-card {
+  background: linear-gradient(160deg, var(--accent-soft), var(--surface));
+  border-color: var(--accent);
+}
+
+.rail[data-variant='new'] .rail-item {
+  flex-basis: 150px;
+}
+
+.rail[data-variant='discounts'] .product-card .price {
+  color: var(--accent-ink);
+}
+
+@media (max-width: 440px) {
+  .row:has(.row-actions) {
+    flex-wrap: wrap;
+  }
+
+  .row:has(.row-actions) > .row-main {
+    flex: 1 1 100%;
+  }
+
+  .row:has(.row-actions) > .row-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .clamp2 {
+    line-clamp: 3;
+    -webkit-line-clamp: 3;
   }
 }

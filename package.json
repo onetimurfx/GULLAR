@@ -8,7 +8,9 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "check:themes": "tsx scripts/check-themes.ts"
+    "check:themes": "tsx scripts/check-themes.ts",
+    "check:store": "tsx scripts/check-store.ts",
+    "check:photos": "tsx scripts/check-photos.ts"
   },
   "dependencies": {
     "react": "^19.3.1",

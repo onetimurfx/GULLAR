@@ -1,57 +1,76 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Modal } from '../components/Modal';
-import { CATEGORIES, formatPrice, PRODUCTS, type Product } from '../data/products';
+import { Logo } from '../components/Logo';
+import { ProductImage } from '../components/ProductImage';
+import { formatPrice } from '../lib/format';
+import { useData } from '../store/DataProvider';
+import {
+  ALL_CATEGORIES,
+  calcTotals,
+  findActivePromo,
+  getCategories,
+  homeSections,
+  itemsFromCart,
+  nextOrderId,
+} from '../store/selectors';
+import type { Product } from '../store/types';
 import { BottomNav, type Tab } from './BottomNav';
+import { CheckoutModal } from './CheckoutModal';
 import { ProductCard } from './ProductCard';
-
-const PROMO_CODE = 'GULLAR20';
-const PROMO_RATE = 0.2;
+import { ProductModal } from './ProductModal';
+import { ProfilePage } from './ProfilePage';
+import { Rail } from './Rail';
 
 export function MiniApp() {
+  const { data, actions } = useData();
+  const { products, promos, brand, cart } = data;
+
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<string>(CATEGORIES[0]);
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [selected, setSelected] = useState<Product | null>(null);
-  const [modalQty, setModalQty] = useState(1);
+  const [category, setCategory] = useState<string>(ALL_CATEGORIES);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [promo, setPromo] = useState('');
-  const [ordered, setOrdered] = useState(false);
+  const [checkout, setCheckout] = useState<{ productId: string; qty: number } | 'cart' | null>(null);
+
+  useEffect(() => {
+    document.title = brand.name || 'Gullar';
+  }, [brand.name]);
+
+  const categories = useMemo(() => getCategories(products), [products]);
+  // Admin kategoriyani o'chirib yuborgan bo'lsa, "Hammasi"ga qaytamiz
+  const activeCategory = categories.includes(category) ? category : ALL_CATEGORIES;
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PRODUCTS.filter(
+    return products.filter(
       (p) =>
-        (category === CATEGORIES[0] || p.category === category) &&
+        (activeCategory === ALL_CATEGORIES || p.category === activeCategory) &&
         (q === '' || p.name.toLowerCase().includes(q)),
     );
-  }, [query, category]);
+  }, [products, query, activeCategory]);
 
-  const add = useCallback((id: string, qty = 1) => {
-    setCart((c) => ({ ...c, [id]: (c[id] ?? 0) + qty }));
-  }, []);
+  const selected = products.find((p) => p.id === selectedId) ?? null;
+  const sections = useMemo(() => homeSections(products), [products]);
 
-  const changeQty = useCallback((id: string, delta: number) => {
-    setCart((c) => {
-      const next = (c[id] ?? 0) + delta;
-      const { [id]: _removed, ...rest } = c;
-      return next > 0 ? { ...rest, [id]: next } : rest;
-    });
-  }, []);
+  const changeQty = (id: string, delta: number) => actions.setCartQty(id, (cart[id] ?? 0) + delta);
 
-  const cartLines = PRODUCTS.filter((p) => (cart[p.id] ?? 0) > 0).map((p) => ({
-    product: p,
-    qty: cart[p.id] ?? 0,
-  }));
+  const cartLines = products
+    .filter((p) => (cart[p.id] ?? 0) > 0 && p.inStock)
+    .map((p) => ({ product: p, qty: cart[p.id] ?? 0 }));
   const cartCount = cartLines.reduce((n, l) => n + l.qty, 0);
-  const subtotal = cartLines.reduce((n, l) => n + l.qty * l.product.price, 0);
-  const promoActive = promo.trim().toUpperCase() === PROMO_CODE;
-  const discount = promoActive ? Math.round(subtotal * PROMO_RATE) : 0;
+  const activePromo = findActivePromo(promos, promo);
+  const promoActive = activePromo !== undefined;
+  const { subtotal, discount, total } = calcTotals(itemsFromCart(products, cart), activePromo);
+  const bannerPromo = promos.find((p) => p.active);
 
-  const openProduct = (p: Product) => {
-    setModalQty(1);
-    setSelected(p);
-  };
+  const openProduct = (p: Product) => setSelectedId(p.id);
+  const addOne = (p: Product) => actions.addToCart(p.id);
+
+  const checkoutItems = (() => {
+    if (checkout === 'cart') return itemsFromCart(products, cart);
+    const p = checkout ? products.find((x) => x.id === checkout.productId) : undefined;
+    return checkout && p ? [{ productId: p.id, name: p.name, price: p.price, qty: checkout.qty }] : [];
+  })();
 
   const catalog = (
     <>
@@ -67,12 +86,12 @@ export function MiniApp() {
       </label>
 
       <div className="chips" role="group" aria-label="Kategoriyalar">
-        {CATEGORIES.map((c) => (
+        {categories.map((c) => (
           <button
             key={c}
             type="button"
             className="chip"
-            aria-pressed={category === c}
+            aria-pressed={activeCategory === c}
             onClick={() => setCategory(c)}
           >
             {c}
@@ -85,7 +104,7 @@ export function MiniApp() {
       ) : (
         <div className="grid">
           {filtered.map((p) => (
-            <ProductCard key={p.id} product={p} onOpen={openProduct} onAdd={(x) => add(x.id)} />
+            <ProductCard key={p.id} product={p} onOpen={openProduct} onAdd={addOne} />
           ))}
         </div>
       )}
@@ -96,12 +115,10 @@ export function MiniApp() {
     <main className="miniapp">
       <header className="topbar">
         <div className="brand">
-          <div className="brand-logo" aria-hidden="true">
-            🌷
-          </div>
+          <Logo brand={brand} />
           <div>
-            <h1>Gullar</h1>
-            <p className="muted">Gul do‘koni · DEMO</p>
+            <h1>{brand.name || 'Gullar'}</h1>
+            <p className="muted">{brand.tagline}</p>
           </div>
         </div>
         <button
@@ -116,18 +133,38 @@ export function MiniApp() {
 
       {tab === 'home' && (
         <>
-          <section className="banner" aria-label="Chegirma">
-            <h2>−20% chegirma</h2>
-            <p>Birinchi buyurtmangizga yangi uzilgan gullar uchun</p>
-            <span className="promo">{PROMO_CODE}</span>
-            <span className="banner-emoji" aria-hidden="true">
-              💐
-            </span>
-          </section>
-          <div className="section-title">
-            <span>Mashhur gullar</span>
-          </div>
-          {catalog}
+          {bannerPromo && (
+            <section className="banner" aria-label="Chegirma">
+              <h2>−{bannerPromo.percent}% chegirma</h2>
+              <p>Birinchi buyurtmangizga yangi uzilgan gullar uchun</p>
+              <span className="promo">{bannerPromo.code}</span>
+              <span className="banner-emoji" aria-hidden="true">
+                💐
+              </span>
+            </section>
+          )}
+          {sections.map((sec) => (
+            <section className={`rail-section rail-${sec.id}`} key={sec.id} aria-label={sec.title}>
+              <div className="section-title">
+                <span>
+                  <span aria-hidden="true">{sec.icon}</span> {sec.title}
+                </span>
+              </div>
+              <Rail
+                items={sec.items}
+                speed={sec.speed}
+                variant={sec.id}
+                onOpen={openProduct}
+                onAdd={addOne}
+                tagFor={(_p, i) =>
+                  sec.tag === 'rank' ? `#${i + 1}` : sec.tag === 'new' ? 'Yangi' : sec.tag === 'special' ? 'Maxsus' : undefined
+                }
+              />
+            </section>
+          ))}
+          <button type="button" className="btn btn-ghost btn-block" onClick={() => setTab('catalog')}>
+            <Icon name="grid" size={18} /> Barcha gullarni ko‘rish
+          </button>
         </>
       )}
 
@@ -160,8 +197,8 @@ export function MiniApp() {
               <div className="cart-list">
                 {cartLines.map(({ product, qty }) => (
                   <div className="cart-item glass" key={product.id}>
-                    <div className="product-art" aria-hidden="true">
-                      {product.emoji}
+                    <div className="product-art">
+                      <ProductImage product={product} />
                     </div>
                     <div>
                       <div className="product-name">{product.name}</div>
@@ -194,7 +231,7 @@ export function MiniApp() {
                 <label className="field">
                   <Icon name="tag" size={20} />
                   <input
-                    placeholder={`Promokod (${PROMO_CODE})`}
+                    placeholder={bannerPromo ? `Promokod (${bannerPromo.code})` : 'Promokod'}
                     value={promo}
                     onChange={(e) => setPromo(e.target.value)}
                     aria-label="Promokod"
@@ -207,15 +244,15 @@ export function MiniApp() {
                 </div>
                 {promoActive && (
                   <div className="summary-row">
-                    <span className="badge">Chegirma −20%</span>
+                    <span className="badge">Chegirma −{activePromo?.percent}%</span>
                     <span>−{formatPrice(discount)}</span>
                   </div>
                 )}
                 <div className="summary-row summary-total">
                   <span>Jami</span>
-                  <span>{formatPrice(subtotal - discount)}</span>
+                  <span>{formatPrice(total)}</span>
                 </div>
-                <button type="button" className="btn btn-block" onClick={() => setOrdered(true)}>
+                <button type="button" className="btn btn-block" onClick={() => setCheckout('cart')}>
                   Buyurtma berish
                 </button>
               </div>
@@ -224,120 +261,47 @@ export function MiniApp() {
         </>
       )}
 
-      {tab === 'profile' && (
-        <>
-          <div className="section-title">
-            <span>Profil</span>
-          </div>
-          <div className="glass panel">
-            <div className="row-main">
-              <div className="brand-logo" aria-hidden="true">
-                🌸
-              </div>
-              <div>
-                <h3>Mehmon</h3>
-                <p className="muted">Telegram foydalanuvchisi (DEMO)</p>
-              </div>
-            </div>
-            <p className="muted">
-              Dizayn rangi Admin Panel → Sozlamalar → Dizayn ranglari bo‘limidan o‘zgartiriladi va
-              Mini Appda darhol qo‘llanadi.
-            </p>
-            <a className="btn btn-ghost" href="#/admin" style={{ textDecoration: 'none' }}>
-              <Icon name="settings" size={18} /> Admin Panelni ochish
-            </a>
-          </div>
-        </>
-      )}
+      {tab === 'profile' && <ProfilePage />}
 
       <BottomNav tab={tab} cartCount={cartCount} onChange={setTab} />
 
       {selected && (
-        <Modal label={selected.name} onClose={() => setSelected(null)}>
-          <div className="modal-art" aria-hidden="true">
-            {selected.emoji}
-          </div>
-          <div>
-            <span className="badge">{selected.category}</span>
-            <h2 style={{ marginTop: 8, fontSize: 21 }}>{selected.name}</h2>
-            <p className="muted" style={{ marginTop: 4 }}>
-              {selected.description}
-            </p>
-          </div>
-          <div className="price-row">
-            <div>
-              <div className="price" style={{ fontSize: 20 }}>
-                {formatPrice(selected.price * modalQty)}
-              </div>
-              {selected.oldPrice && (
-                <div className="old-price">{formatPrice(selected.oldPrice * modalQty)}</div>
-              )}
-            </div>
-            <div className="stepper">
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setModalQty((q) => Math.max(1, q - 1))}
-                aria-label="Kamaytirish"
-              >
-                <Icon name="minus" size={16} />
-              </button>
-              <output aria-live="polite">{modalQty}</output>
-              <button
-                type="button"
-                className="icon-btn"
-                onClick={() => setModalQty((q) => q + 1)}
-                aria-label="Ko‘paytirish"
-              >
-                <Icon name="plus" size={16} />
-              </button>
-            </div>
-          </div>
-          <button
-            type="button"
-            className="btn btn-block"
-            onClick={() => {
-              add(selected.id, modalQty);
-              setSelected(null);
-            }}
-          >
-            <Icon name="cart" size={18} /> Savatga qo‘shish
-          </button>
-        </Modal>
+        <ProductModal
+          key={selected.id}
+          product={selected}
+          onClose={() => setSelectedId(null)}
+          onAdd={(qty) => {
+            actions.addToCart(selected.id, qty);
+            setSelectedId(null);
+          }}
+          onQuick={(qty) => {
+            setSelectedId(null);
+            setCheckout({ productId: selected.id, qty });
+          }}
+        />
       )}
 
-      {ordered && (
-        <Modal
-          label="Buyurtma qabul qilindi"
-          onClose={() => {
-            setOrdered(false);
-            setCart({});
-            setPromo('');
-            setTab('home');
+      {checkout && (
+        <CheckoutModal
+          items={checkoutItems}
+          profile={data.profile}
+          promos={promos}
+          initialPromo={checkout === 'cart' ? promo : ''}
+          nextId={nextOrderId(data.orders)}
+          onSubmit={(info, code) =>
+            checkout === 'cart'
+              ? actions.placeOrder(info, code)
+              : actions.quickOrder(checkout.productId, checkout.qty, info, code)
+          }
+          onClose={(placed) => {
+            const wasCart = checkout === 'cart';
+            setCheckout(null);
+            if (placed) {
+              if (wasCart) setPromo('');
+              setTab('profile');
+            }
           }}
-        >
-          <div className="modal-art" aria-hidden="true">
-            🎉
-          </div>
-          <div style={{ textAlign: 'center' }}>
-            <h2 style={{ fontSize: 21 }}>Buyurtma qabul qilindi</h2>
-            <p className="muted" style={{ marginTop: 4 }}>
-              Bu DEMO versiya — haqiqiy buyurtma yuborilmadi.
-            </p>
-          </div>
-          <button
-            type="button"
-            className="btn btn-block"
-            onClick={() => {
-              setOrdered(false);
-              setCart({});
-              setPromo('');
-              setTab('home');
-            }}
-          >
-            Yaxshi
-          </button>
-        </Modal>
+        />
       )}
     </main>
   );

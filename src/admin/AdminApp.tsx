@@ -1,48 +1,51 @@
 import { useState } from 'react';
+import { ImagePicker } from '../components/ImagePicker';
 import { Icon, type IconName } from '../components/Icon';
-import { formatPrice, PRODUCTS } from '../data/products';
+import { Logo } from '../components/Logo';
+import { useData } from '../store/DataProvider';
+import { useTheme } from '../theme/ThemeProvider';
+import { DashboardPage } from './DashboardPage';
+import { DiscountsPage } from './DiscountsPage';
+import { OrdersPage } from './OrdersPage';
+import { ProductsPage } from './ProductsPage';
 import { ThemeSettings } from './ThemeSettings';
 
-type Page = 'dashboard' | 'orders' | 'products' | 'settings';
+type Page = 'dashboard' | 'orders' | 'products' | 'discounts' | 'settings';
 type SettingsTab = 'general' | 'design';
 
 const MENU: { id: Page; label: string; icon: IconName }[] = [
   { id: 'dashboard', label: 'Boshqaruv', icon: 'chart' },
   { id: 'orders', label: 'Buyurtmalar', icon: 'list' },
   { id: 'products', label: 'Mahsulotlar', icon: 'box' },
+  { id: 'discounts', label: 'Chegirmalar', icon: 'tag' },
   { id: 'settings', label: 'Sozlamalar', icon: 'settings' },
 ];
 
-const ORDERS = [
-  { id: '#1042', customer: 'Dilnoza A.', total: 289000, status: 'Yangi' },
-  { id: '#1041', customer: 'Aziz R.', total: 438000, status: 'Yo‘lda' },
-  { id: '#1040', customer: 'Madina K.', total: 159000, status: 'Yetkazildi' },
-  { id: '#1039', customer: 'Sherzod T.', total: 215000, status: 'Yetkazildi' },
-];
-
-const STATS: { label: string; value: string; icon: IconName }[] = [
-  { label: 'Bugungi buyurtmalar', value: '18', icon: 'cart' },
-  { label: 'Daromad', value: formatPrice(4260000), icon: 'chart' },
-  { label: 'Faol chegirmalar', value: '2', icon: 'tag' },
-  { label: 'Mahsulotlar', value: String(PRODUCTS.length), icon: 'box' },
-];
-
 export function AdminApp() {
-  const [page, setPage] = useState<Page>('settings');
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('design');
-  const [notify, setNotify] = useState(true);
+  const { data, actions } = useData();
+  const { brand, settings } = data;
+  const { reset: resetTheme } = useTheme();
+
+  const [page, setPage] = useState<Page>('dashboard');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const title = MENU.find((m) => m.id === page)?.label ?? '';
+
+  // Demo ma'lumotlar (mahsulot, buyurtma, brend, promokod, savat) va dizayn rangi — birga qaytariladi
+  const resetDemo = () => {
+    actions.resetDemo();
+    resetTheme();
+    setConfirmReset(false);
+  };
 
   return (
     <div className="admin">
       <nav className="admin-menu glass" aria-label="Admin menyusi">
         <div className="brand">
-          <div className="brand-logo" aria-hidden="true">
-            🌷
-          </div>
+          <Logo brand={brand} />
           <div>
-            <h1>Gullar</h1>
+            <h1>{brand.name || 'Gullar'}</h1>
             <p className="muted">Admin Panel</p>
           </div>
         </div>
@@ -71,56 +74,10 @@ export function AdminApp() {
           <span className="badge">DEMO</span>
         </header>
 
-        {page === 'dashboard' && (
-          <>
-            <div className="stats">
-              {STATS.map((s) => (
-                <div className="stat glass" key={s.label}>
-                  <span className="stat-icon">
-                    <Icon name={s.icon} size={20} />
-                  </span>
-                  <span className="muted">{s.label}</span>
-                  <strong>{s.value}</strong>
-                </div>
-              ))}
-            </div>
-            <section className="panel glass">
-              <h3>So‘nggi buyurtmalar</h3>
-              <OrderRows />
-            </section>
-          </>
-        )}
-
-        {page === 'orders' && (
-          <section className="panel glass">
-            <h3>Barcha buyurtmalar</h3>
-            <OrderRows />
-          </section>
-        )}
-
-        {page === 'products' && (
-          <section className="panel glass">
-            <h3>Mahsulotlar ro‘yxati</h3>
-            <div className="rows">
-              {PRODUCTS.map((p) => (
-                <div className="row" key={p.id}>
-                  <div className="row-main">
-                    <span className="row-emoji" aria-hidden="true">
-                      {p.emoji}
-                    </span>
-                    <div>
-                      <strong>{p.name}</strong>
-                      <div className="muted" style={{ fontSize: 13 }}>
-                        {p.category}
-                      </div>
-                    </div>
-                  </div>
-                  <span className="price">{formatPrice(p.price)}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {page === 'dashboard' && <DashboardPage />}
+        {page === 'orders' && <OrdersPage />}
+        {page === 'products' && <ProductsPage />}
+        {page === 'discounts' && <DiscountsPage />}
 
         {page === 'settings' && (
           <>
@@ -149,55 +106,103 @@ export function AdminApp() {
             </div>
 
             {settingsTab === 'general' ? (
-              <section className="panel glass">
-                <h3>Do‘kon ma’lumotlari</h3>
-                <div className="form-grid">
+              <>
+                <section className="panel glass">
+                  <h3>Do‘kon ma’lumotlari</h3>
+                  <div className="form-grid">
+                    <label className="field-label">
+                      Do‘kon nomi
+                      <span className="field">
+                        <input
+                          value={brand.name}
+                          onChange={(e) => actions.updateBrand({ name: e.target.value })}
+                        />
+                      </span>
+                    </label>
+                    <label className="field-label">
+                      Telefon
+                      <span className="field">
+                        <input
+                          value={brand.phone}
+                          onChange={(e) => actions.updateBrand({ phone: e.target.value })}
+                        />
+                      </span>
+                    </label>
+                  </div>
                   <label className="field-label">
-                    Do‘kon nomi
+                    Shior
                     <span className="field">
-                      <input defaultValue="Gullar" />
+                      <input
+                        value={brand.tagline}
+                        onChange={(e) => actions.updateBrand({ tagline: e.target.value })}
+                      />
                     </span>
                   </label>
-                  <label className="field-label">
-                    Telefon
-                    <span className="field">
-                      <input defaultValue="+998 90 123 45 67" />
-                    </span>
+                  <div className="form-photo">
+                    <Logo brand={brand} />
+                    <label className="field" style={{ width: 90 }}>
+                      <input
+                        value={brand.logoEmoji}
+                        maxLength={4}
+                        aria-label="Logotip emojisi"
+                        onChange={(e) => actions.updateBrand({ logoEmoji: e.target.value })}
+                      />
+                    </label>
+                    <ImagePicker
+                      value={brand.logoImage}
+                      size={256}
+                      label="Logotip yuklash"
+                      onChange={(v) => actions.updateBrand({ logoImage: v })}
+                    />
+                  </div>
+                  <label className="switch">
+                    <span>Yangi buyurtma bildirishnomalari</span>
+                    <input
+                      type="checkbox"
+                      checked={settings.notifyOrders}
+                      onChange={(e) => actions.updateSettings({ notifyOrders: e.target.checked })}
+                    />
                   </label>
-                </div>
-                <label className="switch">
-                  <span>Yangi buyurtma bildirishnomalari</span>
-                  <input
-                    type="checkbox"
-                    checked={notify}
-                    onChange={(e) => setNotify(e.target.checked)}
-                  />
-                </label>
-              </section>
+                </section>
+
+                <section className="panel glass">
+                  <h3>Demo ma’lumotlar</h3>
+                  <p className="muted">
+                    Mahsulotlar, buyurtmalar, do‘kon nomi, promokodlar, savat va dizayn rangi
+                    boshlang‘ich holatga qaytariladi.
+                  </p>
+                  {confirmReset ? (
+                    <div className="preview-actions">
+                      <button type="button" className="btn btn-ghost btn-danger" onClick={resetDemo}>
+                        Ha, qaytarish
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={() => setConfirmReset(false)}
+                      >
+                        Bekor qilish
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-danger"
+                        onClick={() => setConfirmReset(true)}
+                      >
+                        Boshlang‘ich holatga qaytarish
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </>
             ) : (
               <ThemeSettings />
             )}
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-function OrderRows() {
-  return (
-    <div className="rows">
-      {ORDERS.map((o) => (
-        <div className="row" key={o.id}>
-          <div>
-            <strong>{o.id}</strong> · {o.customer}
-            <div className="muted" style={{ fontSize: 13 }}>
-              {formatPrice(o.total)}
-            </div>
-          </div>
-          <span className="badge">{o.status}</span>
-        </div>
-      ))}
     </div>
   );
 }
