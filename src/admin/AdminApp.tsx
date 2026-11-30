@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { ImagePicker } from '../components/ImagePicker';
 import { Icon, type IconName } from '../components/Icon';
 import { Logo } from '../components/Logo';
+import { StorageNotice } from '../components/StorageNotice';
+import { formatDeliveryFee } from '../lib/format';
 import { useData } from '../store/DataProvider';
 import { useTheme } from '../theme/ThemeProvider';
 import { DashboardPage } from './DashboardPage';
@@ -73,6 +75,7 @@ export function AdminApp() {
           <h2>{title}</h2>
           <span className="badge">DEMO</span>
         </header>
+        <StorageNotice />
 
         {page === 'dashboard' && <DashboardPage />}
         {page === 'orders' && <OrdersPage />}
@@ -156,13 +159,50 @@ export function AdminApp() {
                     />
                   </div>
                   <label className="switch">
-                    <span>Yangi buyurtma bildirishnomalari</span>
+                    <span>
+                      Yangi buyurtma bildirishnomalari
+                      <small className="muted" style={{ display: 'block' }}>
+                        Demo: bildirishnoma yuborilmaydi, faqat sozlama saqlanadi
+                      </small>
+                    </span>
                     <input
                       type="checkbox"
                       checked={settings.notifyOrders}
                       onChange={(e) => actions.updateSettings({ notifyOrders: e.target.checked })}
                     />
                   </label>
+                </section>
+
+                <section className="panel glass" aria-labelledby="delivery-title">
+                  <h3 id="delivery-title">Yetkazib berish xizmati</h3>
+                  <label className="switch">
+                    <span>Yetkazib berishni yoqish</span>
+                    <input
+                      type="checkbox"
+                      checked={settings.deliveryEnabled}
+                      onChange={(e) => actions.updateSettings({ deliveryEnabled: e.target.checked })}
+                    />
+                  </label>
+                  <label className="field-label">
+                    Yetkazib berish narxi (so‘m)
+                    <span className="field">
+                      <input
+                        inputMode="numeric"
+                        value={String(settings.deliveryPrice)}
+                        onFocus={(e) => e.target.select()}
+                        onChange={(e) =>
+                          actions.updateSettings({ deliveryPrice: Number(e.target.value.replace(/\D/g, '')) })
+                        }
+                      />
+                    </span>
+                  </label>
+                  <p className="muted" role="status">
+                    {!settings.deliveryEnabled
+                      ? 'O‘chirilgan — mijozlarga yetkazib berish ko‘rsatilmaydi.'
+                      : settings.deliveryPrice === 0
+                        ? 'Mijozlarga: bepul yetkazib berish'
+                        : `Mijozlarga: ${formatDeliveryFee(settings.deliveryPrice)}`}
+                  </p>
                 </section>
 
                 <section className="panel glass">

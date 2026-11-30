@@ -14,6 +14,7 @@ import {
   nextOrderId,
 } from '../src/store/selectors';
 import { parseData, sanitizeData } from '../src/store/storage';
+import { formatPickup, isPast, isValidDate, isValidTime } from '../src/lib/pickup';
 import type { AppData, Product } from '../src/store/types';
 
 let passed = 0;
@@ -178,6 +179,73 @@ check('foydalanuvchi hamma mahsulotni o‘chirsa — bo‘sh ro‘yxat saqlanadi
   const sold = Object.fromEntries(createSeed().products.map((p) => [p.id, p.sold]));
   check('orxideya sotilgan soni 44 (≠ narx)', sold.orchid === 44 && Object.values(sold).every((n) => n < 1000));
 }
+
+// --- Tezkor buyurtma (olib ketish) ---
+{
+  const at = '2026-11-29T05:00:00.000Z';
+  const info = { customer: 'Ali', phone: '+998901112233', address: 'kerak emas', note: '  Lenta bilan  ', pickupDate: '2026-12-01', pickupTime: '14:30' };
+  const seed = run(createSeed(), { type: 'cart/add', productId: 'mix' });
+  const r = run(seed, { type: 'order/quick', lines: [{ productId: 'tulip', qty: 2 }, { productId: 'daisy', qty: 1 }], info, createdAt: at });
+  const q = r.orders[0]!;
+  check('quick: bir nechta mahsulot', q.items.length === 2 && q.total === 2 * 215000 + 139000, String(q.total));
+  check('quick: tur, sana, vaqt, izoh saqlanadi', q.type === 'quick-pickup' && q.pickupDate === '2026-12-01' && q.pickupTime === '14:30' && q.note === 'Lenta bilan');
+  check('quick: manzil va yetkazish narxi saqlanmaydi', q.address === '' && q.deliveryFee === undefined);
+  check('quick: savat o‘zgarmaydi', eq(r.cart, { mix: 1 }));
+  check('quick: JSON aylanishidan o‘zgarishsiz o‘tadi', eq(sanitizeData(JSON.parse(JSON.stringify(r))), r));
+  check('quick: sanasiz rad etiladi', run(seed, { type: 'order/quick', lines: [{ productId: 'tulip', qty: 1 }], info: { ...info, pickupDate: '' }, createdAt: at }) === seed);
+  check('quick: noto‘g‘ri vaqt rad etiladi', run(seed, { type: 'order/quick', lines: [{ productId: 'tulip', qty: 1 }], info: { ...info, pickupTime: '25:00' }, createdAt: at }) === seed);
+  check('quick: bo‘sh tanlov rad etiladi', run(seed, { type: 'order/quick', lines: [{ productId: 'nope', qty: 1 }, { productId: 'tulip', qty: 0 }], info, createdAt: at }) === seed);
+  const st = run(r, { type: 'order/status', id: q.id, status: 'Yetkazildi' }).orders[0]!;
+  check('status o‘zgarsa buyurtma ma’lumotlari saqlanadi', st.status === 'Yetkazildi' && st.pickupDate === '2026-12-01' && st.type === 'quick-pickup');
+}
+
+// --- Yetkazib berish ---
+{
+  const at = '2026-11-29T05:00:00.000Z';
+  const info = { customer: 'Vali', phone: '+998901112233', address: ' Chilonzor, 5-uy ', fulfillment: 'delivery' as const };
+  const withCart = run(createSeed(), { type: 'cart/add', productId: 'tulip' });
+  check('standart: yetkazib berish o‘chiq, narx 0', withCart.settings.deliveryEnabled === false && withCart.settings.deliveryPrice === 0);
+  check('o‘chiq bo‘lsa yetkazish buyurtmasi yaratilmaydi, savat qoladi', run(withCart, { type: 'order/place', info, createdAt: at }) === withCart);
+  const on = run(withCart, { type: 'settings/update', patch: { deliveryEnabled: true, deliveryPrice: 30000 } });
+  const d = run(on, { type: 'order/place', info, promoCode: 'GULLAR20', createdAt: at }).orders[0]!;
+  check('delivery: tur, manzil, narx saqlanadi', d.type === 'delivery' && d.address === 'Chilonzor, 5-uy' && d.deliveryFee === 30000);
+  check('delivery: promokod faqat mahsulotga, narx jamiga qo‘shiladi', d.subtotal === 215000 && d.discount === 43000 && d.total === 202000, String(d.total));
+  check('delivery: manzilsiz rad etiladi', run(on, { type: 'order/place', info: { ...info, address: '  ' }, createdAt: at }) === on);
+  const free = run(on, { type: 'settings/update', patch: { deliveryPrice: 0 } }, { type: 'order/place', info, createdAt: at }).orders[0]!;
+  check('delivery: bepul — deliveryFee 0 saqlanadi', free.deliveryFee === 0 && free.total === 215000);
+  const pk = run(on, { type: 'order/place', info: { ...info, fulfillment: 'pickup' }, createdAt: at }).orders[0]!;
+  check('pickup: manzil va narx yo‘q', pk.type === 'pickup' && pk.address === '' && pk.deliveryFee === undefined && pk.total === 215000);
+  const placed = run(on, { type: 'order/place', info, createdAt: at });
+  check('narx keyin o‘zgarsa eski buyurtma o‘zgarmaydi', run(placed, { type: 'settings/update', patch: { deliveryPrice: 99000 } }).orders[0]!.deliveryFee === 30000);
+  check('sozlama va buyurtma qayta yuklanganda saqlanadi', eq(parseData(JSON.stringify(placed)), placed));
+  check('narx: manfiy → 0, kasr yaxlitlanadi', run(on, { type: 'settings/update', patch: { deliveryPrice: -5 } }).settings.deliveryPrice === 0 && run(on, { type: 'settings/update', patch: { deliveryPrice: 10.6 } }).settings.deliveryPrice === 11);
+}
+
+// --- Eski localStorage ma'lumotlari ---
+{
+  const old = JSON.parse(JSON.stringify(createSeed()));
+  old.settings = { notifyOrders: false };
+  old.orders[0].fromApp = true;
+  old.brand.name = 'Mening do‘konim';
+  const m = sanitizeData(old);
+  check('eski buyurtmalar o‘zgarishsiz qoladi', eq(m.orders, old.orders));
+  check('eski buyurtmaga tur qo‘shilmaydi', m.orders.every((x) => x.type === undefined));
+  check('eski sozlamalar saqlanib, yangi maydonlar qo‘shiladi', eq(m.settings, { notifyOrders: false, deliveryEnabled: false, deliveryPrice: 0 }));
+  check('eski brend va mahsulotlar saqlanadi', m.brand.name === 'Mening do‘konim' && eq(m.products, old.products));
+  const bad = JSON.parse(JSON.stringify(createSeed()));
+  Object.assign(bad.orders[0], { type: 'x', pickupDate: '2026-13-40', pickupTime: 'ertaga', deliveryFee: -1 });
+  const b = sanitizeData(bad).orders[0]!;
+  check('buzilgan yangi maydonlar tashlanadi, buyurtma qoladi', b.id === '#1042' && !('type' in b) && !('pickupDate' in b) && !('pickupTime' in b) && !('deliveryFee' in b));
+}
+
+// --- Sana/vaqt yordamchilari ---
+check('sana tekshiruvi', isValidDate('2028-02-29') && !isValidDate('2026-02-29') && !isValidDate('01.12.2026'));
+check('vaqt tekshiruvi', isValidTime('00:00') && isValidTime('23:59') && !isValidTime('24:00') && !isValidTime('9:00'));
+{
+  const now = new Date(2026, 10, 29, 15, 10);
+  check('o‘tgan vaqt aniqlanadi', isPast('2026-11-29', '15:09', now) && !isPast('2026-11-29', '15:10', now) && !isPast('2026-11-30', '00:00', now));
+}
+check('sana formati', formatPickup('2026-12-01', '14:30') === '01.12.2026, 14:30');
 
 console.log(`\n${passed} o‘tdi, ${failed} muvaffaqiyatsiz`);
 process.exit(failed === 0 ? 0 : 1);

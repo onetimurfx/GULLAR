@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
 import { ProductImage } from '../components/ProductImage';
-import { formatPrice } from '../lib/format';
+import { formatDeliveryFee, formatPrice } from '../lib/format';
 import { useData } from '../store/DataProvider';
 import {
   ALL_CATEGORIES,
@@ -13,24 +13,29 @@ import {
   itemsFromCart,
   nextOrderId,
 } from '../store/selectors';
-import type { Product } from '../store/types';
+import type { OrderLine, Product } from '../store/types';
 import { BottomNav, type Tab } from './BottomNav';
 import { CheckoutModal } from './CheckoutModal';
+import { EMPTY_DRAFT, FulfillmentPicker, type DeliveryDraft } from './FulfillmentPicker';
+import { StorageNotice } from '../components/StorageNotice';
 import { ProductCard } from './ProductCard';
 import { ProductModal } from './ProductModal';
 import { ProfilePage } from './ProfilePage';
+import { QuickOrderPanel } from './QuickOrderPanel';
 import { Rail } from './Rail';
 
 export function MiniApp() {
   const { data, actions } = useData();
-  const { products, promos, brand, cart } = data;
+  const { products, promos, brand, cart, settings } = data;
 
   const [tab, setTab] = useState<Tab>('home');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string>(ALL_CATEGORIES);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [promo, setPromo] = useState('');
-  const [checkout, setCheckout] = useState<{ productId: string; qty: number } | 'cart' | null>(null);
+  const [checkout, setCheckout] = useState(false);
+  const [quick, setQuick] = useState<{ initial?: OrderLine } | null>(null);
+  const [draft, setDraft] = useState<DeliveryDraft>(EMPTY_DRAFT);
 
   useEffect(() => {
     document.title = brand.name || 'Gullar';
@@ -60,17 +65,17 @@ export function MiniApp() {
   const cartCount = cartLines.reduce((n, l) => n + l.qty, 0);
   const activePromo = findActivePromo(promos, promo);
   const promoActive = activePromo !== undefined;
-  const { subtotal, discount, total } = calcTotals(itemsFromCart(products, cart), activePromo);
+  const delivery = settings.deliveryEnabled && draft.method === 'delivery';
+  const { subtotal, discount, total } = calcTotals(
+    itemsFromCart(products, cart),
+    activePromo,
+    delivery ? settings.deliveryPrice : 0,
+  );
+  const patchDraft = (patch: Partial<DeliveryDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const bannerPromo = promos.find((p) => p.active);
 
   const openProduct = (p: Product) => setSelectedId(p.id);
   const addOne = (p: Product) => actions.addToCart(p.id);
-
-  const checkoutItems = (() => {
-    if (checkout === 'cart') return itemsFromCart(products, cart);
-    const p = checkout ? products.find((x) => x.id === checkout.productId) : undefined;
-    return checkout && p ? [{ productId: p.id, name: p.name, price: p.price, qty: checkout.qty }] : [];
-  })();
 
   const catalog = (
     <>
@@ -113,6 +118,7 @@ export function MiniApp() {
 
   return (
     <main className="miniapp">
+      <StorageNotice />
       <header className="topbar">
         <div className="brand">
           <Logo brand={brand} />
@@ -227,6 +233,18 @@ export function MiniApp() {
                 ))}
               </div>
 
+              {settings.deliveryEnabled && (
+                <div className="glass summary">
+                  <FulfillmentPicker
+                    draft={draft}
+                    price={settings.deliveryPrice}
+                    phone={draft.phone ?? data.profile.phone}
+                    onChange={patchDraft}
+                    showPhone
+                  />
+                </div>
+              )}
+
               <div className="summary glass">
                 <label className="field">
                   <Icon name="tag" size={20} />
@@ -248,11 +266,17 @@ export function MiniApp() {
                     <span>−{formatPrice(discount)}</span>
                   </div>
                 )}
+                {delivery && (
+                  <div className="summary-row">
+                    <span>Yetkazib berish</span>
+                    <span>{formatDeliveryFee(settings.deliveryPrice)}</span>
+                  </div>
+                )}
                 <div className="summary-row summary-total">
                   <span>Jami</span>
                   <span>{formatPrice(total)}</span>
                 </div>
-                <button type="button" className="btn btn-block" onClick={() => setCheckout('cart')}>
+                <button type="button" className="btn btn-block" onClick={() => setCheckout(true)}>
                   Buyurtma berish
                 </button>
               </div>
@@ -263,7 +287,7 @@ export function MiniApp() {
 
       {tab === 'profile' && <ProfilePage />}
 
-      <BottomNav tab={tab} cartCount={cartCount} onChange={setTab} />
+      <BottomNav tab={tab} cartCount={cartCount} onChange={setTab} onQuick={() => setQuick({})} />
 
       {selected && (
         <ProductModal
@@ -276,30 +300,44 @@ export function MiniApp() {
           }}
           onQuick={(qty) => {
             setSelectedId(null);
-            setCheckout({ productId: selected.id, qty });
+            setQuick({ initial: { productId: selected.id, qty } });
           }}
         />
       )}
 
       {checkout && (
         <CheckoutModal
-          items={checkoutItems}
+          items={itemsFromCart(products, cart)}
           profile={data.profile}
           promos={promos}
-          initialPromo={checkout === 'cart' ? promo : ''}
+          initialPromo={promo}
           nextId={nextOrderId(data.orders)}
-          onSubmit={(info, code) =>
-            checkout === 'cart'
-              ? actions.placeOrder(info, code)
-              : actions.quickOrder(checkout.productId, checkout.qty, info, code)
-          }
+          settings={settings}
+          draft={draft}
+          onDraft={patchDraft}
+          onSubmit={actions.placeOrder}
           onClose={(placed) => {
-            const wasCart = checkout === 'cart';
-            setCheckout(null);
+            setCheckout(false);
             if (placed) {
-              if (wasCart) setPromo('');
+              setPromo('');
+              setDraft(EMPTY_DRAFT);
               setTab('profile');
             }
+          }}
+        />
+      )}
+
+      {quick && (
+        <QuickOrderPanel
+          products={products}
+          profile={data.profile}
+          promos={promos}
+          nextId={nextOrderId(data.orders)}
+          initial={quick.initial}
+          onSubmit={actions.quickOrder}
+          onClose={(placed) => {
+            setQuick(null);
+            if (placed) setTab('profile');
           }}
         />
       )}

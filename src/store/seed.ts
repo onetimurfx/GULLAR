@@ -182,7 +182,7 @@ export function createSeed(): AppData {
       phone: '+998 90 123 45 67',
     },
     promos: promos(),
-    settings: { notifyOrders: true },
+    settings: { notifyOrders: true, deliveryEnabled: false, deliveryPrice: 0 },
     profile: { name: '', phone: '' },
     cart: {},
   };

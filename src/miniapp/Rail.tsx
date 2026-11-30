@@ -87,8 +87,14 @@ export function Rail({ items, speed, onOpen, onAdd, tagFor, variant }: RailProps
   return (
     <div className="rail" data-variant={variant} ref={ref}>
       {list.map((p, i) => (
-        <div className="rail-item" key={`${p.id}-${i}`} inert={i >= items.length}>
-          <ProductCard product={p} onOpen={onOpen} onAdd={onAdd} tag={tagFor?.(p, i % items.length)} />
+        <div className="rail-item" key={`${p.id}-${i}`}>
+          <ProductCard
+            product={p}
+            onOpen={onOpen}
+            onAdd={onAdd}
+            tag={tagFor?.(p, i % items.length)}
+            duplicate={i >= items.length}
+          />
         </div>
       ))}
     </div>

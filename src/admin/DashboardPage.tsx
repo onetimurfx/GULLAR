@@ -1,6 +1,7 @@
 import { Icon, type IconName } from '../components/Icon';
 import { formatPrice } from '../lib/format';
 import { useData } from '../store/DataProvider';
+import { orderTypeLabel } from '../store/selectors';
 import { ORDER_STATUSES } from '../store/types';
 import { fmtDate } from './OrdersPage';
 
@@ -69,6 +70,7 @@ export function DashboardPage() {
                 <div className="muted" style={{ fontSize: 13 }}>
                   {fmtDate(o.createdAt)} · {formatPrice(o.total)}
                 </div>
+                <span className="order-type">{orderTypeLabel(o.type)}</span>
               </div>
               <span className="badge">{o.status}</span>
             </div>

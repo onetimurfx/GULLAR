@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { Icon } from './Icon';
 
 /** Faylni canvas orqali kichraytirib data URL qiladi (localStorage to'lib ketmasligi uchun). */
@@ -16,6 +16,9 @@ export function readImage(file: File, max: number): Promise<string> {
         reject(new Error('canvas'));
         return;
       }
+      // Shaffof PNG JPEG'ga aylanganda qora bo‘lib qolmasin
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, c.width, c.height);
       ctx.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       resolve(c.toDataURL('image/jpeg', 0.82));
@@ -37,6 +40,7 @@ interface Props {
 
 export function ImagePicker({ value, onChange, size = 720, label = 'Rasm yuklash' }: Props) {
   const ref = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
   return (
     <div className="picker">
       <input
@@ -47,7 +51,14 @@ export function ImagePicker({ value, onChange, size = 720, label = 'Rasm yuklash
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';
-          if (file) readImage(file, size).then(onChange, () => undefined);
+          if (!file) return;
+          readImage(file, size).then(
+            (v) => {
+              setError('');
+              onChange(v);
+            },
+            () => setError('Rasmni o‘qib bo‘lmadi. JPG, PNG yoki WebP fayl tanlang.'),
+          );
         }}
       />
       <button type="button" className="btn btn-ghost" onClick={() => ref.current?.click()}>
@@ -57,6 +68,11 @@ export function ImagePicker({ value, onChange, size = 720, label = 'Rasm yuklash
         <button type="button" className="btn btn-ghost" onClick={() => onChange('')}>
           Olib tashlash
         </button>
+      )}
+      {error && (
+        <small className="err" role="alert" style={{ width: '100%' }}>
+          {error}
+        </small>
       )}
     </div>
   );

@@ -33,21 +33,28 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<ThemeState>(loadThemeState);
 
-  // Har bir o'zgarishda: CSS variables + localStorage
+  /** Boshqa tabdan kelgan holatlar — ular storage'da allaqachon bor */
+  const [received] = useState(() => new WeakSet<ThemeState>());
+
+  // Har bir o'zgarishda: CSS variables + localStorage. Boshqa tabdan kelgan holat qayta yozilmaydi:
+  // aks holda kechikkan tab eski rangni yangisining ustidan yozib yuboradi.
   useEffect(() => {
     applyTheme(state);
-    saveThemeState(state);
-  }, [state]);
+    if (!received.has(state)) saveThemeState(state);
+  }, [state, received]);
 
   // Mini App va Admin Panel boshqa tab/oynada ochiq bo'lsa ham sinxron bo'ladi
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== STORAGE_KEY) return;
-      setState(parseThemeState(e.newValue));
+      // Nusxa: parse umumiy DEFAULT_STATE qaytarishi mumkin, uni "kelgan" deb belgilab bo‘lmaydi
+      const next = { ...parseThemeState(e.newValue) };
+      if (e.newValue !== null) received.add(next);
+      setState(next);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [received]);
 
   const setPreset = useCallback((id: PresetId) => {
     setState((s) => ({ ...s, id }));

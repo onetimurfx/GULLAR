@@ -3,17 +3,23 @@ import {
   calcTotals,
   findActivePromo,
   itemsFromCart,
+  itemsFromLines,
   nextOrderId,
   normalizeCode,
+  normalizePrice,
 } from './selectors';
+import { isAddressOk } from '../lib/validate';
+import { isValidDate, isValidTime } from '../lib/pickup';
 import type {
   AppData,
   Brand,
   Cart,
   Order,
   OrderInfo,
+  OrderLine,
   OrderItem,
   OrderStatus,
+  OrderType,
   Product,
   Profile,
   PromoCode,
@@ -31,7 +37,7 @@ export type Action =
   | { type: 'promo/upsert'; promo: PromoCode }
   | { type: 'promo/remove'; code: string }
   | { type: 'order/place'; info: OrderInfo; promoCode?: string; createdAt: string }
-  | { type: 'order/quick'; productId: string; qty: number; info: OrderInfo; promoCode?: string; createdAt: string }
+  | { type: 'order/quick'; lines: OrderLine[]; info: OrderInfo; promoCode?: string; createdAt: string }
   | { type: 'order/status'; id: string; status: OrderStatus }
   | { type: 'order/remove'; id: string }
   | { type: 'cart/add'; productId: string; qty?: number }
@@ -45,23 +51,33 @@ function place(
   state: AppData,
   items: OrderItem[],
   info: OrderInfo,
+  type: OrderType,
   promoCode: string | undefined,
   createdAt: string,
   cart: Cart,
 ): AppData {
   if (items.length === 0) return state;
+  const delivery = type === 'delivery';
+  // O‘chirilgan xizmat yoki manzilsiz yetkazib berish buyurtmasi yaratilmaydi
+  if (delivery && (!state.settings.deliveryEnabled || !isAddressOk(info.address))) return state;
+  const deliveryFee = delivery ? state.settings.deliveryPrice : 0;
+  const note = info.note?.trim();
   const promo = findActivePromo(state.promos, promoCode ?? '');
   const order: Order = {
     id: nextOrderId(state.orders),
     customer: info.customer,
     phone: info.phone,
-    address: info.address,
+    address: delivery ? info.address.trim() : '',
     items,
-    ...calcTotals(items, promo),
+    ...calcTotals(items, promo, deliveryFee),
     ...(promo ? { promoCode: promo.code } : {}),
     status: 'Yangi',
     fromApp: true,
     createdAt,
+    type,
+    ...(type === 'quick-pickup' ? { pickupDate: info.pickupDate, pickupTime: info.pickupTime } : {}),
+    ...(note ? { note } : {}),
+    ...(delivery ? { deliveryFee } : {}),
   };
   const qtyById = new Map(items.map((i) => [i.productId, i.qty]));
   return {
@@ -86,7 +102,10 @@ export function reducer(state: AppData, action: Action): AppData {
       return { ...state, brand: { ...state.brand, ...action.patch } };
 
     case 'settings/update':
-      return { ...state, settings: { ...state.settings, ...action.patch } };
+      {
+      const settings = { ...state.settings, ...action.patch };
+      return { ...state, settings: { ...settings, deliveryPrice: normalizePrice(settings.deliveryPrice) } };
+    }
 
     case 'profile/update':
       return { ...state, profile: { ...state.profile, ...action.patch } };
@@ -128,15 +147,18 @@ export function reducer(state: AppData, action: Action): AppData {
       return { ...state, promos: state.promos.filter((p) => p.code !== code) };
     }
 
-    case 'order/place':
-      return place(state, itemsFromCart(state.products, state.cart), action.info, action.promoCode, action.createdAt, {});
+    case 'order/place': {
+      const type: OrderType = action.info.fulfillment === 'delivery' ? 'delivery' : 'pickup';
+      const items = itemsFromCart(state.products, state.cart);
+      return place(state, items, action.info, type, action.promoCode, action.createdAt, {});
+    }
 
     case 'order/quick': {
-      const product = state.products.find((p) => p.id === action.productId);
-      if (!product || !product.inStock) return state;
-      const qty = Math.max(1, Math.floor(action.qty));
-      const items: OrderItem[] = [{ productId: product.id, name: product.name, price: product.price, qty }];
-      return place(state, items, action.info, action.promoCode, action.createdAt, state.cart);
+      const { pickupDate = '', pickupTime = '' } = action.info;
+      if (!isValidDate(pickupDate) || !isValidTime(pickupTime)) return state;
+      const items = itemsFromLines(state.products, action.lines);
+      // Tezkor buyurtma savatga tegmaydi
+      return place(state, items, action.info, 'quick-pickup', action.promoCode, action.createdAt, state.cart);
     }
 
     case 'order/status':

@@ -1,4 +1,19 @@
-import type { Cart, Order, OrderItem, Product, PromoCode } from './types';
+import type { Cart, Order, OrderItem, OrderLine, OrderType, Product, PromoCode } from './types';
+
+export const ORDER_TYPE_LABELS: Record<OrderType, string> = {
+  'quick-pickup': 'Tezkor buyurtma — olib ketish',
+  pickup: 'Oddiy buyurtma — olib ketish',
+  delivery: 'Yetkazib berish',
+};
+
+/** Eski buyurtmalarda tur saqlanmagan — taxmin qilmaymiz */
+export const orderTypeLabel = (type: OrderType | undefined): string =>
+  type ? ORDER_TYPE_LABELS[type] : 'Turi ko‘rsatilmagan';
+
+export const MAX_DELIVERY_PRICE = 10_000_000;
+
+export const normalizePrice = (n: number): number =>
+  Number.isFinite(n) ? Math.min(MAX_DELIVERY_PRICE, Math.max(0, Math.round(n))) : 0;
 
 export const ALL_CATEGORIES = 'Hammasi';
 
@@ -63,13 +78,25 @@ export function itemsFromCart(products: Product[], cart: Cart): OrderItem[] {
   return items;
 }
 
+/** Tanlangan qatorlardan buyurtma mahsulotlari: takrorlar qo‘shiladi, tugagan/noma’lumlar tashlanadi. */
+export function itemsFromLines(products: Product[], lines: OrderLine[]): OrderItem[] {
+  const cart: Cart = {};
+  for (const l of lines) {
+    const qty = Math.floor(l.qty);
+    if (qty > 0) cart[l.productId] = (cart[l.productId] ?? 0) + qty;
+  }
+  return itemsFromCart(products, cart);
+}
+
+/** Promokod faqat mahsulotlarga amal qiladi; yetkazib berish narxi jamiga qo‘shiladi. */
 export function calcTotals(
   items: OrderItem[],
   promo?: PromoCode,
+  deliveryFee = 0,
 ): { subtotal: number; discount: number; total: number } {
   const subtotal = items.reduce((n, i) => n + i.qty * i.price, 0);
   const discount = promo ? Math.round((subtotal * promo.percent) / 100) : 0;
-  return { subtotal, discount, total: subtotal - discount };
+  return { subtotal, discount, total: subtotal - discount + deliveryFee };
 }
 
 export function cartCount(cart: Cart, products: Product[]): number {

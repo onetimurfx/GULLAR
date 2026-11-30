@@ -1458,3 +1458,264 @@ button {
     -webkit-line-clamp: 3;
   }
 }
+
+/* ---------- Tezkor buyurtma va yetkazib berish ---------- */
+
+.navbar {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-items: end;
+}
+
+.nav-item {
+  white-space: nowrap;
+}
+
+.nav-bolt {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-top: -30px;
+  border-radius: 50%;
+  background: var(--accent-gradient);
+  color: var(--on-accent);
+  box-shadow: var(--shadow-accent), inset 0 1px 0 var(--border);
+  transition: var(--glass-transition);
+}
+
+.nav-quick {
+  padding-bottom: 8px;
+  color: var(--accent-ink);
+}
+
+.nav-quick:active .nav-bolt {
+  transform: scale(0.93);
+}
+
+@media (max-width: 370px) {
+  .navbar {
+    width: calc(100% - 12px);
+    padding: 6px 4px;
+    /* "Bosh sahifa" sig‘ishi uchun chetki ustunlar biroz kengroq */
+    grid-template-columns: 1.2fr 1fr 1fr 1fr 1.2fr;
+  }
+
+  .nav-item {
+    padding-inline: 0;
+    font-size: 10.5px;
+  }
+}
+
+/* Modal ichidagi bloklar siqilib qolmasin — oyna o‘zi skroll qiladi */
+.modal {
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+}
+
+.quick-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 2px;
+  list-style: none;
+}
+
+.quick-item {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  border: 1px solid var(--border-subtle);
+}
+
+.quick-item[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.quick-item .product-art {
+  aspect-ratio: 1;
+  font-size: 24px;
+  border-radius: 12px;
+}
+
+.quick-info {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.quick-item .stepper {
+  gap: 6px;
+}
+
+.pickup-row {
+  align-items: end;
+}
+
+.pickup-row .field {
+  padding: 0 12px;
+}
+
+@media (max-width: 370px) {
+  .pickup-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.form-errors {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+}
+
+.fulfillment {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fulfillment legend {
+  padding: 0;
+  margin-bottom: 2px;
+  font-size: 17px;
+  font-weight: 750;
+}
+
+.choice-list {
+  display: grid;
+  gap: 8px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background: var(--input-bg);
+  border: 1px solid var(--border-subtle);
+  cursor: pointer;
+  transition: var(--glass-transition);
+}
+
+.choice:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.choice input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.choice span {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+}
+
+.choice strong {
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--accent-ink);
+}
+
+.order-meta {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.order-meta > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.order-meta dt {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.order-meta dd {
+  min-width: 0;
+  margin: 0;
+  text-align: right;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.order-type {
+  display: block;
+  color: var(--accent-ink);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* 320px: maydonlar panel chetidan chiqib ketmasin */
+.field-label {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* ---------- Mobil va Telegram tuzatishlari ---------- */
+
+/* Oyna ochiq paytida orqa sahifa skroll bo‘lmaydi */
+html.modal-open {
+  overflow: hidden;
+}
+
+/* Yopish tugmasi skroll bilan ketib qolmasin: faqat ichki qism skroll bo‘ladi */
+.modal {
+  gap: 0;
+  max-height: 92dvh;
+  overflow: hidden;
+  padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+}
+
+.modal-body {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(92dvh - 40px - env(safe-area-inset-bottom, 0px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 2px;
+  margin: -2px;
+}
+
+/* Pastki navigatsiya iPhone'da uy chizig‘i ustida tursin */
+.miniapp {
+  padding-bottom: calc(110px + env(safe-area-inset-bottom, 0px));
+}
+
+/* 16px'dan kichik matn iOS Safari'da maydonga kirilganda sahifani avtomatik kattalashtiradi */
+@media (max-width: 820px) {
+  .field input,
+  .field textarea,
+  .field select {
+    font-size: 16px;
+  }
+}
+
+.notice {
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  color: var(--danger);
+  font-size: 13px;
+  font-weight: 600;
+}

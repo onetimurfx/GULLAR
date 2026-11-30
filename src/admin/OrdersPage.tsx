@@ -1,15 +1,13 @@
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
+import { OrderMeta } from '../components/OrderMeta';
 import { formatPrice } from '../lib/format';
+import { formatDateTime } from '../lib/pickup';
 import { useData } from '../store/DataProvider';
+import { orderTypeLabel } from '../store/selectors';
 import { ORDER_STATUSES, type Order, type OrderStatus } from '../store/types';
 
-export const fmtDate = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-};
+export const fmtDate = formatDateTime;
 
 export function OrdersPage() {
   const { data, actions } = useData();
@@ -67,15 +65,14 @@ function OrderRow({
           <div className="muted" style={{ fontSize: 13 }}>
             {fmtDate(o.createdAt)} · {formatPrice(o.total)}
           </div>
+          <span className="order-type">{orderTypeLabel(o.type)}</span>
         </div>
         <span className="badge">{o.status}</span>
       </button>
       {expanded && (
         <div className="order-body">
-          <div className="muted">
-            📞 {o.phone || '—'}
-            {o.address && <> · 📍 {o.address}</>}
-          </div>
+          <div className="muted">📞 {o.phone || '—'}</div>
+          <OrderMeta order={o} />
           {o.items.map((i) => (
             <div className="summary-row" key={i.productId}>
               <span>

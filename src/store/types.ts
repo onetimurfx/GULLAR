@@ -28,10 +28,28 @@ export interface OrderItem {
   qty: number;
 }
 
+export type Fulfillment = 'pickup' | 'delivery';
+
+export const ORDER_TYPES = ['quick-pickup', 'pickup', 'delivery'] as const;
+export type OrderType = (typeof ORDER_TYPES)[number];
+
 export interface OrderInfo {
   customer: string;
   phone: string;
+  /** Faqat yetkazib berishda saqlanadi */
   address: string;
+  /** Berilmasa — do‘kondan olib ketish */
+  fulfillment?: Fulfillment;
+  /** Olib ketish sanasi, mahalliy vaqt: YYYY-MM-DD */
+  pickupDate?: string;
+  /** Olib ketish vaqti: HH:mm */
+  pickupTime?: string;
+  note?: string;
+}
+
+export interface OrderLine {
+  productId: string;
+  qty: number;
 }
 
 export interface Order {
@@ -49,6 +67,13 @@ export interface Order {
   fromApp: boolean;
   /** ISO sana */
   createdAt: string;
+  /** Quyidagi maydonlar eski buyurtmalarda yo‘q */
+  type?: OrderType;
+  pickupDate?: string;
+  pickupTime?: string;
+  note?: string;
+  /** Buyurtma vaqtidagi yetkazib berish narxi (total ichida). 0 — bepul. */
+  deliveryFee?: number;
 }
 
 export interface Brand {
@@ -70,6 +95,9 @@ export interface PromoCode {
 
 export interface Settings {
   notifyOrders: boolean;
+  deliveryEnabled: boolean;
+  /** so‘m; 0 — bepul yetkazib berish */
+  deliveryPrice: number;
 }
 
 export interface Profile {

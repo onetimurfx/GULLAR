@@ -1,13 +1,10 @@
 import { Icon } from '../components/Icon';
+import { OrderMeta } from '../components/OrderMeta';
 import { formatPrice } from '../lib/format';
+import { formatDateTime } from '../lib/pickup';
 import { useData } from '../store/DataProvider';
 
-const dateFmt = (iso: string): string => {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleString('uz-UZ', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-};
+const dateFmt = formatDateTime;
 
 export function ProfilePage() {
   const { data, actions } = useData();
@@ -64,6 +61,7 @@ export function ProfilePage() {
               <div className="muted" style={{ fontSize: 13 }}>
                 {o.items.map((i) => `${i.name} × ${i.qty}`).join(', ')}
               </div>
+              <OrderMeta order={o} />
               <div className="summary-row">
                 <span className="muted">{dateFmt(o.createdAt)}</span>
                 <strong className="price">{formatPrice(o.total)}</strong>

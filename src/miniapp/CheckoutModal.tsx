@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
-import { formatPrice } from '../lib/format';
-import { calcTotals, findActivePromo } from '../store/selectors';
-import type { OrderInfo, OrderItem, Profile, PromoCode } from '../store/types';
+import { formatDeliveryFee, formatPrice } from '../lib/format';
+import { isAddressOk, isNameOk, isPhoneOk } from '../lib/validate';
+import { calcTotals, findActivePromo, ORDER_TYPE_LABELS } from '../store/selectors';
+import type { OrderInfo, OrderItem, Profile, PromoCode, Settings } from '../store/types';
+import { FulfillmentPicker, type DeliveryDraft } from './FulfillmentPicker';
 
 interface Props {
   items: OrderItem[];
@@ -11,32 +13,49 @@ interface Props {
   promos: PromoCode[];
   initialPromo?: string;
   nextId: string;
+  settings: Settings;
+  draft: DeliveryDraft;
+  onDraft: (patch: Partial<DeliveryDraft>) => void;
   onSubmit: (info: OrderInfo, promoCode?: string) => void;
   onClose: (placed: boolean) => void;
 }
 
-/** Ism + telefon orqali demo buyurtma. Savatdan ham, "Tezkor buyurtma"dan ham shu oyna ochiladi. */
-export function CheckoutModal({ items: itemsProp, profile, promos, initialPromo = '', nextId: nextIdProp, onSubmit, onClose }: Props) {
-  // Buyurtmadan keyin savat tozalanadi — oyna o'z nusxasi bilan ishlaydi
-  const [items] = useState(itemsProp);
-  const [nextId] = useState(nextIdProp);
+/** Savatdagi buyurtmani rasmiylashtirish: olib ketish yoki yetkazib berish. */
+export function CheckoutModal({
+  items,
+  profile,
+  promos,
+  initialPromo = '',
+  nextId,
+  settings,
+  draft,
+  onDraft,
+  onSubmit,
+  onClose,
+}: Props) {
   const [name, setName] = useState(profile.name);
-  const [phone, setPhone] = useState(profile.phone);
-  const [address, setAddress] = useState('');
   const [promo, setPromo] = useState(initialPromo);
   const [tried, setTried] = useState(false);
-  const [done, setDone] = useState(false);
+  // Qabul qilingan buyurtma (null — hali yuborilmagan). Yuborilgach savat va keyingi raqam o‘zgaradi,
+  // shuning uchun raqam va tur yuborish paytida eslab qolinadi.
+  const [done, setDone] = useState<{ id: string; type: 'pickup' | 'delivery' } | null>(null);
 
+  const phone = draft.phone ?? profile.phone;
+  const delivery = settings.deliveryEnabled && draft.method === 'delivery';
   const active = findActivePromo(promos, promo);
-  const { subtotal, discount, total } = calcTotals(items, active);
-  const nameOk = name.trim().length >= 2;
-  const phoneOk = phone.replace(/\D/g, '').length >= 9;
+  const { subtotal, discount, total } = calcTotals(items, active, delivery ? settings.deliveryPrice : 0);
+  const nameOk = isNameOk(name);
+  const phoneOk = isPhoneOk(phone);
 
   const submit = () => {
     setTried(true);
-    if (!nameOk || !phoneOk) return;
-    onSubmit({ customer: name.trim(), phone: phone.trim(), address: address.trim() }, active?.code);
-    setDone(true);
+    if (items.length === 0 || !nameOk || !phoneOk || (delivery && !isAddressOk(draft.address))) return;
+    const fulfillment = delivery ? 'delivery' : 'pickup';
+    setDone({ id: nextId, type: fulfillment });
+    onSubmit(
+      { customer: name.trim(), phone: phone.trim(), address: delivery ? draft.address.trim() : '', fulfillment },
+      active?.code,
+    );
   };
 
   if (done) {
@@ -46,9 +65,12 @@ export function CheckoutModal({ items: itemsProp, profile, promos, initialPromo 
           🎉
         </div>
         <div style={{ textAlign: 'center' }}>
-          <h2 style={{ fontSize: 21 }}>Buyurtma {nextId} qabul qilindi</h2>
+          <h2 style={{ fontSize: 21 }}>Buyurtma {done.id} qabul qilindi</h2>
           <p className="muted" style={{ marginTop: 4 }}>
             Rahmat, {name.trim()}! Operator tez orada bog‘lanadi.
+          </p>
+          <p className="badge" style={{ marginTop: 8 }}>
+            {ORDER_TYPE_LABELS[done.type]}
           </p>
         </div>
         <button type="button" className="btn btn-block" onClick={() => onClose(true)}>
@@ -71,6 +93,21 @@ export function CheckoutModal({ items: itemsProp, profile, promos, initialPromo 
           </div>
         ))}
       </div>
+      {settings.deliveryEnabled ? (
+        <FulfillmentPicker
+          draft={draft}
+          price={settings.deliveryPrice}
+          phone={phone}
+          onChange={onDraft}
+          showErrors={tried}
+        />
+      ) : (
+        draft.method === 'delivery' && (
+          <p className="err" role="status">
+            Yetkazib berish hozircha mavjud emas — buyurtmani do‘kondan olib ketasiz.
+          </p>
+        )
+      )}
       <div className="form-col">
         <label className="field-label">
           Ismingiz
@@ -86,18 +123,12 @@ export function CheckoutModal({ items: itemsProp, profile, promos, initialPromo 
               type="tel"
               inputMode="tel"
               value={phone}
-              onChange={(e) => setPhone(e.target.value)}
+              onChange={(e) => onDraft({ phone: e.target.value })}
               autoComplete="tel"
               placeholder="+998 90 123 45 67"
             />
           </span>
           {tried && !phoneOk && <small className="err">Telefon raqamni to‘g‘ri kiriting</small>}
-        </label>
-        <label className="field-label">
-          Manzil (ixtiyoriy)
-          <span className="field">
-            <input value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" placeholder="Tuman, ko‘cha, uy" />
-          </span>
         </label>
         <label className="field-label">
           Promokod
@@ -118,11 +149,22 @@ export function CheckoutModal({ items: itemsProp, profile, promos, initialPromo 
           <span>−{formatPrice(discount)}</span>
         </div>
       )}
+      {delivery && (
+        <div className="summary-row">
+          <span>Yetkazib berish</span>
+          <span>{formatDeliveryFee(settings.deliveryPrice)}</span>
+        </div>
+      )}
       <div className="summary-row summary-total">
         <span>Jami</span>
         <span>{formatPrice(total)}</span>
       </div>
-      <button type="button" className="btn btn-block" onClick={submit}>
+      {items.length === 0 && (
+        <p className="err" role="alert">
+          Savat bo‘sh — mahsulotlar o‘chirilgan yoki tugagan.
+        </p>
+      )}
+      <button type="button" className="btn btn-block" onClick={submit} disabled={items.length === 0}>
         Buyurtmani tasdiqlash
       </button>
     </Modal>

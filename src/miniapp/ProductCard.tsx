@@ -10,15 +10,19 @@ interface ProductCardProps {
   onAdd: (p: Product) => void;
   /** Bo'lim belgisi (masalan, "#1", "Yangi", "Maxsus"). Berilmasa — chegirma yoki "Yangi" belgisi. */
   tag?: string | undefined;
+  /** Lentadagi takroriy nusxa: bosiladi, lekin klaviatura fokusi va o‘qish texnologiyasidan yashirin */
+  duplicate?: boolean;
 }
 
-export function ProductCard({ product, onOpen, onAdd, tag }: ProductCardProps) {
+export function ProductCard({ product, onOpen, onAdd, tag, duplicate = false }: ProductCardProps) {
+  const hidden = duplicate ? -1 : undefined;
   const discount = discountPercent(product);
 
   return (
-    <article className={`product-card glass${product.inStock ? '' : ' is-out'}`}>
+    <article className={`product-card glass${product.inStock ? '' : ' is-out'}`} aria-hidden={duplicate || undefined}>
       <button
         type="button"
+        tabIndex={hidden}
         className="product-art"
         onClick={() => onOpen(product)}
         aria-label={`${product.name} — batafsil`}
@@ -43,6 +47,7 @@ export function ProductCard({ product, onOpen, onAdd, tag }: ProductCardProps) {
         <button
           type="button"
           className="add-btn"
+          tabIndex={hidden}
           disabled={!product.inStock}
           onClick={() => onAdd(product)}
           aria-label={`${product.name} savatga qo‘shish`}

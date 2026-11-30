@@ -1,8 +1,10 @@
 import { createSeed } from './seed';
-import { buildProduct } from './selectors';
+import { isValidDate, isValidTime } from '../lib/pickup';
+import { buildProduct, normalizePrice } from './selectors';
 import {
   DATA_VERSION,
   ORDER_STATUSES,
+  ORDER_TYPES,
   type AppData,
   type Brand,
   type Cart,
@@ -82,6 +84,8 @@ const isStatus = (v: unknown): v is OrderStatus =>
 function toOrder(v: unknown): Order | null {
   if (!isRec(v)) return null;
   const { id, customer, items, subtotal, discount, total, promoCode, status, createdAt } = v;
+  const { pickupDate, pickupTime, note, deliveryFee } = v;
+  const type = ORDER_TYPES.find((t) => t === v.type);
   const phone = isStr(v.phone) ? v.phone : '';
   const address = isStr(v.address) ? v.address : '';
   if (!isStr(id) || !isStr(customer) || !isStr(createdAt) || !isStatus(status)) return null;
@@ -100,6 +104,11 @@ function toOrder(v: unknown): Order | null {
     status,
     fromApp: bool(v.fromApp, false),
     createdAt,
+    ...(type ? { type } : {}),
+    ...(isStr(pickupDate) && isValidDate(pickupDate) ? { pickupDate } : {}),
+    ...(isStr(pickupTime) && isValidTime(pickupTime) ? { pickupTime } : {}),
+    ...(isStr(note) && note !== '' ? { note } : {}),
+    ...(isNum(deliveryFee) && deliveryFee >= 0 ? { deliveryFee } : {}),
   };
 }
 
@@ -150,7 +159,9 @@ function toBrand(raw: unknown, fallback: Brand): Brand {
 function toSettings(raw: unknown, fallback: Settings): Settings {
   if (!isRec(raw)) return fallback;
   return {
-    notifyOrders: typeof raw.notifyOrders === 'boolean' ? raw.notifyOrders : fallback.notifyOrders,
+    notifyOrders: bool(raw.notifyOrders, fallback.notifyOrders),
+    deliveryEnabled: bool(raw.deliveryEnabled, fallback.deliveryEnabled),
+    deliveryPrice: isNum(raw.deliveryPrice) ? normalizePrice(raw.deliveryPrice) : fallback.deliveryPrice,
   };
 }
 
@@ -207,12 +218,14 @@ export function loadData(): AppData {
   }
 }
 
-export function saveData(data: AppData): void {
+/** Saqlandi bo‘lsa true. false — xotira to‘lgan yoki yozish taqiqlangan (UI buni ko‘rsatadi). */
+export function saveData(data: AppData): boolean {
   try {
     const json = JSON.stringify(data);
     // Bir xil qiymatni qayta yozmaymiz — boshqa tablarda keraksiz 'storage' hodisasi chiqmaydi.
     if (localStorage.getItem(DATA_KEY) !== json) localStorage.setItem(DATA_KEY, json);
+    return true;
   } catch {
-    /* private mode yoki to'lgan storage — DEMO uchun e'tiborsiz qoldiramiz */
+    return false;
   }
 }
